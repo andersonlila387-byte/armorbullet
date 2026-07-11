@@ -1,0 +1,22 @@
+# Secrets — never commit real credentials. Deploy from config.sample.php.
+config/config.php
+config/config.php.bak
+
+# Regenerable via `composer install` (composer.lock IS committed so installs are reproducible)
+vendor/
+
+# Local dev-only mail debug output
+storage/mail/
+
+# User-uploaded content (grows unbounded, not source code — back this up separately if needed)
+uploads/*
+!uploads/.htaccess
+!uploads/announcements/.gitkeep
+
+# OS/editor cruft
+.DS_Store
+Thumbs.db
+*.log
+
+# Claude Code project state (local to this machine)
+.claude/

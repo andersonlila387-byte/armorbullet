@@ -1,0 +1,14 @@
+<?php
+declare(strict_types=1);
+require __DIR__ . '/_bootstrap.php';
+if (ab_admin_logged_in()) {
+    ab_log_activity(ab_current_admin_id(), ab_current_admin_name(), 'logout', 'admin', ab_current_admin_id(), 'Signed out');
+}
+$_SESSION = [];
+if (ini_get('session.use_cookies')) {
+    $p = session_get_cookie_params();
+    setcookie(session_name(), '', time() - 42000, $p['path'], $p['domain'], $p['secure'], $p['httponly']);
+}
+session_destroy();
+header('Location: login');
+exit;

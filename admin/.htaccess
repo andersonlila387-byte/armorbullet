@@ -1,0 +1,25 @@
+# ArmorBullet Admin — clean URLs (no .php in browser)
+# This folder is deployed as its own docroot in production (admin subdomain,
+# e.g. admin.armorbullet.host -> DocumentRoot points here). No RewriteBase is
+# set on purpose so the same rules work both as a subdomain docroot and as a
+# subfolder under the main site locally (XAMPP: /hosting/admin/).
+# Requires: Apache mod_rewrite + AllowOverride All for this directory
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # 1) If someone hits *.php in the address bar, redirect to clean URL
+    RewriteCond %{THE_REQUEST} \s/+(.*)\.php(\?[^\s]*)?\s [NC]
+    RewriteRule ^ /%1%2 [R=301,L]
+
+    # 2) Never rewrite real files or directories
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^ - [L]
+
+    # 3) Map /path -> /path.php when that file exists
+    RewriteCond %{REQUEST_FILENAME}.php -f
+    RewriteRule ^(.+)$ $1.php [L,QSA]
+</IfModule>
+
+DirectoryIndex index.php index.html
