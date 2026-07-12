@@ -10,8 +10,9 @@ if (!function_exists('ab_fonts_href')) {
         if (function_exists('ab_base_path')) {
             return rtrim(ab_base_path(), '/') . '/assets/css/fonts.css';
         }
-        // Best-effort relative from common entry points
-        return '/hosting/assets/css/fonts.css';
+        // Last-resort fallback if ab_base_path() somehow isn't loaded yet —
+        // root-relative, matching a standard production deploy (no subfolder).
+        return '/assets/css/fonts.css';
     }
 }
 

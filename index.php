@@ -18,7 +18,7 @@ $ab_cart_api = 'api/cart';
 $ab_cart_page = 'cart';
 $ab_cart_checkout = ab_customer_logged_in()
     ? 'account/billing?from=cart'
-    : 'auth/login?redirect=' . rawurlencode('/hosting/account/cart');
+    : 'auth/login?redirect=' . rawurlencode(ab_base_path() . '/account/cart');
 $ab_cart_checkout_label = ab_customer_logged_in() ? 'Checkout' : 'Sign in to checkout';
 
 $ab_announcement = ab_announcement_active();

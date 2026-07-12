@@ -238,8 +238,11 @@ function ab_password_ok(string $password): bool
 
 function ab_base_path(): string
 {
-    // Works under http://localhost/hosting/...
-    return '/hosting';
+    // Derived from config so this works both locally (app_url includes the
+    // /hosting subfolder under XAMPP) and in production (app_url is just the
+    // domain root, no subfolder) — same pattern as admin/_bootstrap.php and
+    // support/_bootstrap.php already use successfully.
+    return rtrim((string) (ab_config()['app_url'] ?? ''), '/');
 }
 
 /** Strip .php from public URLs (clean paths). */

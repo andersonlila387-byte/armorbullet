@@ -9,7 +9,10 @@ require_once __DIR__ . '/db.php';
 if (!function_exists('ab_base_path')) {
     function ab_base_path(): string
     {
-        return '/hosting';
+        // Derived from config so this works both locally (app_url includes the
+        // /hosting subfolder under XAMPP) and in production (app_url is just
+        // the domain root, no subfolder).
+        return rtrim((string) (ab_config()['app_url'] ?? ''), '/');
     }
 }
 
