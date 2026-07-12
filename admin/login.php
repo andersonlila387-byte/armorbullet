@@ -82,8 +82,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 Sign in
             </button>
         </form>
-        <p class="mt-6 text-[11px] text-neutral-500">Default: admin@armorbullet.host / ChangeMeNow!</p>
-        <p class="mt-2"><a href="<?= ab_h(ab_base_path() . '/') ?>" class="text-[11px] text-olive-300 hover:underline">← Back to site</a></p>
+        <p class="mt-6"><a href="<?= ab_h(ab_base_path() . '/') ?>" class="text-[11px] text-olive-300 hover:underline">← Back to site</a></p>
     </div>
 </body>
 </html>
