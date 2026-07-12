@@ -237,13 +237,24 @@ function ab_invoice_list(int $customerId, int $limit = 50): array
     }
 }
 
+/**
+ * @param bool|null $wasFreshTransition Set by reference to true only if THIS
+ *   call is the one that actually flipped the invoice to paid (based on the
+ *   atomic UPDATE's own rowCount — not a separate pre-read). Callers that need
+ *   to know "should I email/provision, or did someone else already handle
+ *   this?" must use this instead of reading invoice status themselves before
+ *   calling, since a separate pre-read is racy under concurrent webhook
+ *   deliveries for the same invoice.
+ */
 function ab_invoice_mark_paid(
     int $id,
     int $customerId,
     ?string $gatewayCode = null,
-    ?string $gatewayRef = null
+    ?string $gatewayRef = null,
+    ?bool &$wasFreshTransition = null
 ): bool {
     ab_invoice_ensure_tables();
+    $wasFreshTransition = false;
     try {
         // Already paid?
         $cur = ab_invoice_get($id, $customerId);
@@ -272,6 +283,10 @@ function ab_invoice_mark_paid(
             $cur = ab_invoice_get($id, $customerId);
             return $cur && ($cur['status'] ?? '') === 'paid';
         }
+        // This request's UPDATE is the one that matched — MySQL guarantees only
+        // one concurrent UPDATE can win the WHERE status IN (...) race, so this
+        // is a reliable "fresh transition" signal even without an explicit lock.
+        $wasFreshTransition = true;
         $inv = ab_invoice_get($id, $customerId);
         if ($inv) {
             ab_notify(

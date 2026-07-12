@@ -9,6 +9,7 @@ require_once dirname(__DIR__) . '/includes/auth.php';
 require_once dirname(__DIR__) . '/includes/cart.php';
 require_once dirname(__DIR__) . '/includes/notifications.php';
 require_once dirname(__DIR__) . '/includes/invoices.php';
+require_once dirname(__DIR__) . '/includes/chat.php';
 require_once dirname(__DIR__) . '/includes/ab_alert.php';
 require_once dirname(__DIR__) . '/includes/ab_theme.php';
 
@@ -119,6 +120,12 @@ function ab_account_nav(): array
             'label' => 'Notifications',
             'icon' => '🔔',
             'href' => 'notifications',
+        ],
+        [
+            'id' => 'chat',
+            'label' => 'Live chat',
+            'icon' => '💬',
+            'href' => 'chat',
         ],
         [
             'id' => 'support',

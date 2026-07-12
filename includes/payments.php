@@ -244,18 +244,16 @@ function ab_pay_complete_success(int $invoiceId, int $customerId, string $gatewa
         error_log('pay_complete attempt: ' . $e->getMessage());
     }
 
-    $wasPaid = false;
-    try {
-        $prev = ab_invoice_get($invoiceId, $customerId);
-        $wasPaid = $prev && ($prev['status'] ?? '') === 'paid';
-    } catch (Throwable $e) {
-    }
+    // $wasFreshTransition is set by ab_invoice_mark_paid() from its own atomic
+    // UPDATE rowCount — NOT from a separate pre-read, which would race under
+    // concurrent webhook/redirect deliveries for the same invoice (both could
+    // read "not paid yet" before either commits, double-emailing/provisioning).
+    $wasFreshTransition = false;
+    $ok = ab_invoice_mark_paid($invoiceId, $customerId, $gateway, $ref, $wasFreshTransition);
+    if ($ok && $wasFreshTransition) {
+        try {
+            ab_provision_invoice($invoiceId, $customerId);
 
-    $ok = ab_invoice_mark_paid($invoiceId, $customerId, $gateway, $ref);
-    if ($ok) {
-        ab_provision_invoice($invoiceId, $customerId);
-        // Email only on transition to paid (not re-entry)
-        if (!$wasPaid) {
             $inv = ab_invoice_get($invoiceId, $customerId);
             $st = ab_db()->prepare('SELECT id, name, email FROM customers WHERE id = ?');
             $st->execute([$customerId]);
@@ -279,6 +277,23 @@ function ab_pay_complete_success(int $invoiceId, int $customerId, string $gatewa
                         ab_promo_redeem((int) $meta['promo_id'], $customerId, $invoiceId, abs((float) $line['line_total']));
                     }
                 }
+            }
+        } catch (Throwable $e) {
+            // Invoice is already correctly marked paid at this point — a failure
+            // here (provisioning/email/promo) must not look like the payment
+            // itself failed. Surface it instead of letting it vanish into error_log.
+            $msg = 'Payment marked paid but provisioning/email failed for invoice #' . $invoiceId . ': ' . $e->getMessage();
+            error_log('ab_pay_complete_success: ' . $msg);
+            require_once __DIR__ . '/activity_log.php';
+            ab_log_activity(null, 'System', 'payment_provision_failed', 'invoice', $invoiceId, $msg);
+            try {
+                require_once __DIR__ . '/mail.php';
+                $alertTo = (string) (ab_config()['mail']['reply_to'] ?? ab_config()['mail']['from'] ?? '');
+                if ($alertTo !== '') {
+                    ab_mail_send($alertTo, 'ACTION NEEDED — payment provisioning failed', nl2br(htmlspecialchars($msg, ENT_QUOTES, 'UTF-8')));
+                }
+            } catch (Throwable $e2) {
+                error_log('ab_pay_complete_success alert mail: ' . $e2->getMessage());
             }
         }
     }
@@ -750,4 +765,216 @@ function ab_pay_attempt_by_ref(string $ref): ?array
     } catch (Throwable $e) {
         return null;
     }
+}
+
+/**
+ * Re-verify a payment_attempts row directly with the gateway — for when a
+ * webhook/redirect callback never arrived (dropped connection, closed tab).
+ * Used by the admin "Verify with gateway" action (admin/invoices.php) and the
+ * reconciliation script (tools/reconcile_payments.php). Reuses exactly the
+ * same verification calls the live callbacks already make in api/*-callback.php.
+ *
+ * @param array<string,mixed> $attempt a row from payment_attempts
+ * @return array{ok:bool,paid:bool,error?:string}
+ */
+function ab_pay_verify(array $attempt): array
+{
+    $gatewayCode = (string) ($attempt['gateway_code'] ?? '');
+    $ref = (string) ($attempt['gateway_ref'] ?? '');
+    $meta = json_decode((string) ($attempt['meta_json'] ?? '{}'), true);
+    $meta = is_array($meta) ? $meta : [];
+
+    if ($ref === '') {
+        return ['ok' => false, 'paid' => false, 'error' => 'No gateway reference stored for this attempt.'];
+    }
+
+    return match ($gatewayCode) {
+        'paystack' => ab_pay_verify_paystack($ref),
+        'flutterwave' => ab_pay_verify_flutterwave($ref),
+        'stripe' => ab_pay_verify_stripe($ref),
+        'nowpayments' => ab_pay_verify_nowpayments($ref, $meta),
+        'paymento' => ab_pay_verify_paymento($ref, $meta),
+        'flowwithlit' => ab_pay_verify_flowwithlit($ref, $meta),
+        default => ['ok' => false, 'paid' => false, 'error' => 'Gateway "' . $gatewayCode . '" has no automated re-verification — check the gateway dashboard manually.'],
+    };
+}
+
+/** @return array{ok:bool,paid:bool,error?:string} */
+function ab_pay_verify_paystack(string $ref): array
+{
+    $gw = ab_pay_gateway('paystack');
+    $secret = (string) (($gw['config']['secret_key'] ?? '') ?: '');
+    if ($secret === '') {
+        return ['ok' => false, 'paid' => false, 'error' => 'Paystack not configured.'];
+    }
+    $ch = curl_init('https://api.paystack.co/transaction/verify/' . rawurlencode($ref));
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $secret],
+        CURLOPT_TIMEOUT => 30,
+    ]);
+    $raw = curl_exec($ch);
+    $err = curl_error($ch);
+    curl_close($ch);
+    if ($raw === false) {
+        return ['ok' => false, 'paid' => false, 'error' => $err ?: 'Paystack request failed.'];
+    }
+    $data = json_decode((string) $raw, true);
+    return ['ok' => true, 'paid' => ($data['data']['status'] ?? '') === 'success'];
+}
+
+/** @return array{ok:bool,paid:bool,error?:string} */
+function ab_pay_verify_flutterwave(string $ref): array
+{
+    $gw = ab_pay_gateway('flutterwave');
+    $secret = (string) (($gw['config']['secret_key'] ?? '') ?: '');
+    if ($secret === '') {
+        return ['ok' => false, 'paid' => false, 'error' => 'Flutterwave not configured.'];
+    }
+    // verify_by_reference — our own tx_ref, not Flutterwave's numeric transaction id
+    // (that id only becomes known via the redirect/webhook we're assuming never arrived).
+    $ch = curl_init('https://api.flutterwave.com/v3/transactions/verify_by_reference?tx_ref=' . rawurlencode($ref));
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $secret],
+        CURLOPT_TIMEOUT => 30,
+    ]);
+    $raw = curl_exec($ch);
+    $err = curl_error($ch);
+    curl_close($ch);
+    if ($raw === false) {
+        return ['ok' => false, 'paid' => false, 'error' => $err ?: 'Flutterwave request failed.'];
+    }
+    $data = json_decode((string) $raw, true);
+    $paid = ($data['status'] ?? '') === 'success' && ($data['data']['status'] ?? '') === 'successful';
+    return ['ok' => true, 'paid' => $paid];
+}
+
+/** @return array{ok:bool,paid:bool,error?:string} */
+function ab_pay_verify_stripe(string $sessionId): array
+{
+    $gw = ab_pay_gateway('stripe');
+    $secret = (string) (($gw['config']['secret_key'] ?? '') ?: '');
+    if ($secret === '') {
+        return ['ok' => false, 'paid' => false, 'error' => 'Stripe not configured.'];
+    }
+    $ch = curl_init('https://api.stripe.com/v1/checkout/sessions/' . rawurlencode($sessionId));
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_USERPWD => $secret . ':',
+        CURLOPT_TIMEOUT => 30,
+    ]);
+    $raw = curl_exec($ch);
+    $err = curl_error($ch);
+    curl_close($ch);
+    if ($raw === false) {
+        return ['ok' => false, 'paid' => false, 'error' => $err ?: 'Stripe request failed.'];
+    }
+    $data = json_decode((string) $raw, true);
+    $paid = ($data['payment_status'] ?? '') === 'paid' || ($data['status'] ?? '') === 'complete';
+    return ['ok' => true, 'paid' => $paid];
+}
+
+/**
+ * NOWPayments — the ref stored at attempt-start is our own order_id; the
+ * actual payment resource (with its own payment_id) is only created once the
+ * customer picks a currency on their hosted page, and its id is only known to
+ * us via the IPN we're assuming never arrived. Best effort: try the id we do
+ * have (meta.nowpayments_id, actually an *invoice* id) against the payment
+ * status endpoint — if NOWPayments doesn't recognize it, this can't auto-verify.
+ * @return array{ok:bool,paid:bool,error?:string}
+ */
+function ab_pay_verify_nowpayments(string $ref, array $meta): array
+{
+    $gw = ab_pay_gateway('nowpayments');
+    $apiKey = (string) (($gw['config']['api_key'] ?? '') ?: '');
+    $sandbox = !empty($gw['config']['sandbox']);
+    $id = (string) ($meta['nowpayments_id'] ?? '');
+    if ($apiKey === '' || $id === '') {
+        return ['ok' => false, 'paid' => false, 'error' => 'NOWPayments not configured or no payment id on file — check the NOWPayments dashboard manually.'];
+    }
+    $baseApi = $sandbox ? 'https://api-sandbox.nowpayments.io/v1' : 'https://api.nowpayments.io/v1';
+    $ch = curl_init($baseApi . '/payment/' . rawurlencode($id));
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER => ['x-api-key: ' . $apiKey],
+        CURLOPT_TIMEOUT => 30,
+    ]);
+    $raw = curl_exec($ch);
+    $err = curl_error($ch);
+    curl_close($ch);
+    if ($raw === false) {
+        return ['ok' => false, 'paid' => false, 'error' => $err ?: 'NOWPayments request failed.'];
+    }
+    $data = json_decode((string) $raw, true);
+    if (!is_array($data) || isset($data['code'])) {
+        return ['ok' => false, 'paid' => false, 'error' => 'NOWPayments could not find that payment — check the dashboard manually.'];
+    }
+    $status = strtolower((string) ($data['payment_status'] ?? ''));
+    return ['ok' => true, 'paid' => in_array($status, ['finished', 'confirmed'], true)];
+}
+
+/** @return array{ok:bool,paid:bool,error?:string} */
+function ab_pay_verify_paymento(string $ref, array $meta): array
+{
+    $gw = ab_pay_gateway('paymento');
+    $apiKey = (string) (($gw['config']['api_key'] ?? '') ?: '');
+    $token = (string) ($meta['token'] ?? '');
+    if ($apiKey === '' || $token === '') {
+        return ['ok' => false, 'paid' => false, 'error' => 'Paymento not configured or no token on file — check the Paymento dashboard manually.'];
+    }
+    $ch = curl_init('https://api.paymento.io/v1/payment/verify');
+    curl_setopt_array($ch, [
+        CURLOPT_POST => true,
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER => ['Api-key: ' . $apiKey, 'Content-Type: application/json', 'Accept: text/plain'],
+        CURLOPT_POSTFIELDS => json_encode(['token' => $token]),
+        CURLOPT_TIMEOUT => 30,
+    ]);
+    $raw = curl_exec($ch);
+    $err = curl_error($ch);
+    curl_close($ch);
+    if ($raw === false) {
+        return ['ok' => false, 'paid' => false, 'error' => $err ?: 'Paymento request failed.'];
+    }
+    $data = json_decode((string) $raw, true);
+    return ['ok' => true, 'paid' => !empty($data['success'])];
+}
+
+/**
+ * FlowWithLit is a bespoke/custom integration (config.sample.php ships a
+ * placeholder base_url) — there is no confirmed public API doc to verify
+ * this endpoint shape against. Best-effort only: mirrors the webhook's own
+ * payload shape against a conventional GET-by-reference status endpoint.
+ * CONFIRM the real endpoint path before relying on this for reconciliation.
+ * @return array{ok:bool,paid:bool,error?:string}
+ */
+function ab_pay_verify_flowwithlit(string $ref, array $meta): array
+{
+    $gw = ab_pay_gateway('flowwithlit');
+    $config = is_array($gw['config'] ?? null) ? $gw['config'] : [];
+    $apiKey = (string) ($config['api_key'] ?? '');
+    $baseUrl = rtrim((string) ($config['base_url'] ?? ''), '/');
+    if ($apiKey === '' || $baseUrl === '') {
+        return ['ok' => false, 'paid' => false, 'error' => 'FlowWithLit not configured — check their dashboard manually.'];
+    }
+    $ch = curl_init($baseUrl . '/v1/payment/status/' . rawurlencode($ref));
+    curl_setopt_array($ch, [
+        CURLOPT_RETURNTRANSFER => true,
+        CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $apiKey],
+        CURLOPT_TIMEOUT => 30,
+    ]);
+    $raw = curl_exec($ch);
+    $err = curl_error($ch);
+    curl_close($ch);
+    if ($raw === false) {
+        return ['ok' => false, 'paid' => false, 'error' => $err ?: 'FlowWithLit request failed — endpoint unconfirmed, check their dashboard manually.'];
+    }
+    $data = json_decode((string) $raw, true);
+    if (!is_array($data)) {
+        return ['ok' => false, 'paid' => false, 'error' => 'FlowWithLit status endpoint unconfirmed — check their dashboard manually.'];
+    }
+    $status = strtolower((string) ($data['status'] ?? $data['payment_status'] ?? ''));
+    $paid = in_array($status, ['paid', 'success', 'successful', 'completed', 'complete'], true);
+    return ['ok' => true, 'paid' => $paid];
 }

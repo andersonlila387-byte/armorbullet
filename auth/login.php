@@ -3,8 +3,8 @@ declare(strict_types=1);
 require_once dirname(__DIR__) . '/includes/auth.php';
 require_once dirname(__DIR__) . '/includes/mail.php';
 require_once dirname(__DIR__) . '/includes/security.php';
-ab_session_start();
 
+ab_session_start();
 // Capture return URL early (session expire / deep link)
 $returnUrl = ab_safe_return_url(
     (string) ($_POST['redirect'] ?? $_GET['redirect'] ?? $_GET['next'] ?? ''),

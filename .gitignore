@@ -5,6 +5,10 @@ config/config.php.bak
 # Regenerable via `composer install` (composer.lock IS committed so installs are reproducible)
 vendor/
 
+# Regenerable via `npm install` in chat-ws/ — .env holds the real broadcast secret
+chat-ws/node_modules/
+chat-ws/.env
+
 # Local dev-only mail debug output
 storage/mail/
 

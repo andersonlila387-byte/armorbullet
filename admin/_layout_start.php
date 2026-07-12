@@ -43,8 +43,9 @@ $adminInitial = strtoupper(mb_substr($adminName, 0, 1)) ?: 'A';
         .nav-group.is-open .nav-group-body { max-height: 28rem; }
         .nav-group.is-open .nav-chevron { transform: rotate(180deg); }
         @media (max-width: 1023px) {
-            .panel-sidebar {
-                position: fixed;
+            /* Use #id.class to ensure higher specificity over Tailwind's .lg\:sticky */
+            #panel-sidebar.panel-sidebar {
+                position: fixed !important;
                 inset: 0 auto 0 0;
                 width: min(16rem, 88vw);
                 z-index: 50;
@@ -68,7 +69,7 @@ $adminInitial = strtoupper(mb_substr($adminName, 0, 1)) ?: 'A';
 
     <div class="min-h-screen flex">
         <!-- SIDEBAR -->
-        <aside id="panel-sidebar" class="panel-sidebar w-[15.5rem] shrink-0 bg-white dark:bg-dark-surface flex flex-col h-screen sticky top-0 z-50 lg:z-30 border-r border-transparent dark:border-dark-border theme-smooth">
+        <aside id="panel-sidebar" class="panel-sidebar w-[15.5rem] shrink-0 bg-white dark:bg-dark-surface flex flex-col h-screen lg:sticky lg:top-0 z-50 lg:z-30 border-r border-transparent dark:border-dark-border theme-smooth">
             <div class="h-[5.25rem] sm:h-[5.75rem] px-4 sm:px-5 flex items-center gap-2 shrink-0">
                 <a href="<?= ab_h(ab_base_path() . '/') ?>" class="flex items-center min-w-0 flex-1 hover:opacity-90">
                     <img src="<?= ab_h(ab_base_path() . '/logo/logo-wide.png') ?>" alt="Armorbullet"
@@ -131,11 +132,16 @@ $adminInitial = strtoupper(mb_substr($adminName, 0, 1)) ?: 'A';
                 <?php endforeach; ?>
             </nav>
 
-            <div class="px-3 pb-5 space-y-1 shrink-0 border-t border-neutral-100 dark:border-dark-border pt-3">
-                <a href="<?= ab_h(ab_base_path() . '/') ?>" target="_blank" rel="noopener"
-                    class="flex items-center gap-3 px-3.5 py-2.5 rounded-[5px] text-[13px] font-semibold text-neutral-500 dark:text-dark-muted hover:bg-neutral-50 dark:hover:bg-white/[0.04] transition-colors">
-                    <span class="w-5 text-center">↗</span> View site
-                </a>
+            <div class="px-3 pb-3 space-y-1 shrink-0 border-t border-neutral-100 dark:border-dark-border pt-3">
+                <div class="flex items-center gap-2.5 px-2 py-2">
+                    <div class="w-8 h-8 rounded-full bg-brand-500 text-white dark:bg-brand-100 dark:text-brand-950 flex items-center justify-center text-xs font-bold font-fancy ring-2 ring-white dark:ring-dark-surface shadow-soft">
+                        <?= ab_h($adminInitial) ?>
+                    </div>
+                    <div class="leading-tight min-w-0">
+                        <p class="text-[13px] font-bold text-neutral-900 dark:text-white truncate max-w-[9rem]"><?= ab_h($adminName) ?></p>
+                        <p class="text-[11px] text-neutral-400 dark:text-dark-muted"><?= ab_h(ab_role_label((string) ($_SESSION['admin_role'] ?? 'super_admin'))) ?></p>
+                    </div>
+                </div>
                 <a href="logout"
                     class="flex items-center gap-3 px-3.5 py-2.5 rounded-[5px] text-[13px] font-semibold text-red-500 hover:bg-red-50 dark:hover:bg-red-950/30 transition-colors">
                     <span class="w-5 text-center">↩</span> Logout

@@ -12,31 +12,15 @@ if ($ref === '') {
     exit;
 }
 
-$gw = ab_pay_gateway('paystack');
-$secret = (string) (($gw['config']['secret_key'] ?? '') ?: '');
-if ($secret === '') {
-    header('Location: ' . $base . '/account/billing-invoices?pay=error');
+$verify = ab_pay_verify_paystack($ref);
+if (!$verify['paid']) {
+    header('Location: ' . $base . '/account/billing-invoices?pay=' . ($verify['ok'] ? 'failed' : 'error'));
     exit;
 }
 
-$ch = curl_init('https://api.paystack.co/transaction/verify/' . rawurlencode($ref));
-curl_setopt_array($ch, [
-    CURLOPT_RETURNTRANSFER => true,
-    CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $secret],
-    CURLOPT_TIMEOUT => 30,
-]);
-$raw = curl_exec($ch);
-curl_close($ch);
-$data = json_decode((string) $raw, true);
-
-if (($data['data']['status'] ?? '') !== 'success') {
-    header('Location: ' . $base . '/account/billing-invoices?pay=failed');
-    exit;
-}
-
-$meta = $data['data']['metadata'] ?? [];
-$invoiceId = (int) ($meta['invoice_id'] ?? 0);
-$customerId = (int) ($meta['customer_id'] ?? 0);
+$attempt = ab_pay_attempt_by_ref($ref);
+$invoiceId = (int) ($attempt['invoice_id'] ?? 0);
+$customerId = (int) ($attempt['customer_id'] ?? 0);
 if ($invoiceId < 1 || $customerId < 1) {
     header('Location: ' . $base . '/account/billing-invoices?pay=error');
     exit;

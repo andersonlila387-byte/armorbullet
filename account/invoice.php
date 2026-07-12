@@ -57,8 +57,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
 
-    // Local/dev: confirm manual payment → paid + provision
+    // Local/dev only: self-service "I have paid" instantly activates with no
+    // proof of payment. In production, an admin must confirm bank transfers
+    // from admin/invoices.php ("Confirm manual payment") instead.
     if (isset($_POST['confirm_manual'])) {
+        if ((string) (ab_config()['env'] ?? 'local') === 'production') {
+            ab_flash('error', 'Self-service confirmation isn\'t available — our team will confirm your bank transfer shortly.');
+            header('Location: invoice?id=' . $id);
+            exit;
+        }
         if (ab_pay_complete_success($id, $customerId, 'manual', 'manual-' . time())) {
             ab_flash('success', 'Payment confirmed. Services are being activated.');
         } else {
@@ -236,7 +243,10 @@ require __DIR__ . '/_layout_start.php';
                     <?php if ($manualNote): ?>
                     <div class="mt-4 p-3 border border-amber-200 dark:border-amber-900/50 bg-amber-50 dark:bg-amber-950/30 text-sm text-amber-900 dark:text-amber-100">
                         <p class="font-semibold mb-1">Manual payment selected</p>
-                        <p class="text-xs opacity-90 mb-3">Transfer the total and confirm below (demo). In production, admin confirms bank transfers.</p>
+                        <?php if ((string) (ab_config()['env'] ?? 'local') === 'production'): ?>
+                        <p class="text-xs opacity-90">Transfer the total, then email your proof of payment to support — our team confirms bank transfers and activates your service shortly after.</p>
+                        <?php else: ?>
+                        <p class="text-xs opacity-90 mb-3">Transfer the total and confirm below (local/dev only — production requires admin confirmation).</p>
                         <form method="post">
                             <input type="hidden" name="csrf" value="<?= ab_h(ab_csrf_token()) ?>">
                             <button type="submit" name="confirm_manual" value="1"
@@ -244,6 +254,7 @@ require __DIR__ . '/_layout_start.php';
                                 I have paid — activate services
                             </button>
                         </form>
+                        <?php endif; ?>
                     </div>
                     <?php endif; ?>
                 </div>

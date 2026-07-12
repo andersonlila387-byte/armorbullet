@@ -1,11 +1,27 @@
 <?php
 require_once __DIR__ . '/includes/db.php';
+require_once __DIR__ . '/includes/auth.php';
 require_once __DIR__ . '/includes/ab_alert.php';
 require_once __DIR__ . '/includes/ab_theme.php';
 require_once __DIR__ . '/includes/fonts.php';
+require_once __DIR__ . '/includes/announcements.php';
+
+// Start session before any output
+ab_session_start();
+
 $plans = ab_fetch_active_plans();
 $planCount = count($plans);
 $gateways = ab_fetch_gateways();
+
+// Cart logic needs session, so it must be after session_start
+$ab_cart_api = 'api/cart';
+$ab_cart_page = 'cart';
+$ab_cart_checkout = ab_customer_logged_in()
+    ? 'account/billing?from=cart'
+    : 'auth/login?redirect=' . rawurlencode('/hosting/account/cart');
+$ab_cart_checkout_label = ab_customer_logged_in() ? 'Checkout' : 'Sign in to checkout';
+
+$ab_announcement = ab_announcement_active();
 ?>
 <!DOCTYPE html>
 <html lang="en" class="dark">
@@ -1427,26 +1443,7 @@ $gateways = ab_fetch_gateways();
         updateWidgetClock();
         if (typeof initTheme === 'function') initTheme();
     </script>
-    <?php
-    // Guests + logged-in can use cart; checkout requires login
-    require_once __DIR__ . '/includes/auth.php';
-    ab_session_start();
-    $ab_cart_api = 'api/cart';
-    $ab_cart_page = 'cart';
-    $ab_cart_asset = '';
-    if (ab_customer_logged_in() && ab_customer()) {
-        $ab_cart_checkout = 'account/billing?from=cart';
-        $ab_cart_checkout_label = 'Checkout';
-        $ab_cart_page = 'account/cart';
-    } else {
-        $ab_cart_checkout = 'auth/login?redirect=' . rawurlencode('/hosting/account/cart');
-        $ab_cart_checkout_label = 'Sign in to checkout';
-    }
-    require __DIR__ . '/includes/ab_cart_drawer.php';
-
-    require_once __DIR__ . '/includes/announcements.php';
-    $ab_announcement = ab_announcement_active();
-    ?>
+    <?php require __DIR__ . '/includes/ab_cart_drawer.php'; ?>
     <?php if ($ab_announcement): ?>
     <div id="ab-announce-backdrop" class="fixed inset-0 bg-black/60 z-[90] opacity-0 pointer-events-none transition-opacity duration-300"></div>
     <div id="ab-announce-modal" class="fixed inset-0 z-[91] flex items-center justify-center p-4 opacity-0 pointer-events-none transition-opacity duration-300">

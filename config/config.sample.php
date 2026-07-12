@@ -55,6 +55,23 @@ return [
         'debug' => false,
     ],
 
+    // Gemini AI — first-line support chat replies (falls back to human on request/error)
+    'gemini' => [
+        'api_key' => '', // https://aistudio.google.com/apikey
+        'model' => 'gemini-2.5-flash',
+    ],
+
+    // Real-time chat push — chat-ws/server.js (Node, run via PM2). Leave
+    // enabled=false until that process is deployed; chat works fine via
+    // polling either way, this just makes it instant when it's running.
+    'chat_ws' => [
+        'enabled' => false,
+        'broadcast_url' => 'http://127.0.0.1:3099/broadcast', // internal only, never public
+        'public_url' => 'ws://localhost:3099', // local dev; production: wss://ws.yourdomain.com/
+        'secret' => '', // must match chat-ws/.env's BROADCAST_SECRET exactly
+        'token_max_age' => 14400, // seconds a page's token stays valid (4 hours)
+    ],
+
     // NameSilo domain registrar — leave api_key empty to use mock search
     'namesilo' => [
         'api_key' => '',

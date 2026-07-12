@@ -1,0 +1,13 @@
+{
+  "name": "armorbullet-chat-ws",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Real-time push for Armorbullet Host live chat — PHP notifies this process on new messages, it fans them out over WebSocket to connected browsers.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "ws": "^8.18.0"
+  }
+}

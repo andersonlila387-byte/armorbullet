@@ -15,7 +15,7 @@ $to = $argv[1] ?? '';
 $which = strtolower((string) ($argv[2] ?? 'test'));
 
 if ($to === '' || !filter_var($to, FILTER_VALIDATE_EMAIL)) {
-    fwrite(STDERR, "Usage: php tools/test_mail.php you@example.com [test|welcome|invoice|receipt|all]\n");
+    fwrite(STDERR, "Usage: php tools/test_mail.php you@example.com [test|welcome|invoice|receipt|chat_needs_agent|chat_agent_notify|chat_transfer|chat_reply|all]\n");
     exit(1);
 }
 
@@ -46,8 +46,8 @@ $jobs = match ($which) {
     'welcome' => ['welcome'],
     'invoice' => ['invoice'],
     'receipt' => ['receipt'],
-    'all' => ['welcome', 'login', 'reset', 'changed', 'invoice', 'receipt', 'manual', 'service', 'wp', 'failed'],
-    default => ['test'],
+    'all' => ['welcome', 'login', 'reset', 'changed', 'invoice', 'receipt', 'manual', 'service', 'wp', 'failed', 'chat_needs_agent', 'chat_agent_notify', 'chat_transfer', 'chat_reply'],
+    default => [$which],
 };
 
 foreach ($jobs as $job) {
@@ -101,6 +101,22 @@ foreach ($jobs as $job) {
         })(),
         'failed' => (static function () use ($customer, $invoice) {
             ab_mail_payment_failed($customer, $invoice, 'Card declined (test)');
+            return ['ok' => true];
+        })(),
+        'chat_needs_agent' => (static function () use ($customer) {
+            ab_mail_chat_needs_agent(['id' => 1], $customer, "I can't get my WordPress site to load after the SSL setup, can someone help?");
+            return ['ok' => true, 'note' => 'sends to ab_chat_eligible_agents() from the DB — requires a live admins table'];
+        })(),
+        'chat_agent_notify' => (static function () use ($to, $customer) {
+            ab_mail_chat_agent_notify(['id' => 0, 'name' => 'Test Agent', 'email' => $to], ['id' => 1], $customer, 'Any update on my ticket?');
+            return ['ok' => true];
+        })(),
+        'chat_transfer' => (static function () use ($to, $customer) {
+            ab_mail_chat_transfer(['id' => 0, 'name' => 'Test Agent', 'email' => $to], ['id' => 1], $customer);
+            return ['ok' => true];
+        })(),
+        'chat_reply' => (static function () use ($customer) {
+            ab_mail_chat_reply($customer, "Thanks for reaching out — we've fixed the SSL config, please check your site now.");
             return ['ok' => true];
         })(),
         default => ['ok' => false, 'error' => 'unknown job'],

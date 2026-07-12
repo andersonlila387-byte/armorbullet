@@ -456,3 +456,86 @@ function ab_mail_dns_ssl_notice(array $customer, string $domain, string $message
     ], $message);
     ab_mail_send($email, 'DNS / SSL — ' . $domain, $html);
 }
+
+/**
+ * Broadcast to every eligible support agent — thread has no assignee yet.
+ * @param array<string,mixed> $thread
+ * @param array<string,mixed> $customer
+ */
+function ab_mail_chat_needs_agent(array $thread, array $customer, string $messageBody): void
+{
+    require_once __DIR__ . '/rbac.php';
+    require_once __DIR__ . '/chat.php';
+    $agents = ab_chat_eligible_agents();
+    $recipients = array_values(array_filter(array_map(static fn ($a) => (string) ($a['email'] ?? ''), $agents)));
+    if ($recipients === []) {
+        return;
+    }
+    $html = ab_mail_render('chat_needs_agent', 'Customer needs a human', [
+        'customerName' => (string) ($customer['name'] ?? 'Customer'),
+        'customerEmail' => (string) ($customer['email'] ?? ''),
+        'preview' => mb_substr(trim($messageBody), 0, 240),
+        'conversationUrl' => ab_mail_app_base() . '/support/app-chat-thread?id=' . (int) ($thread['id'] ?? 0),
+    ], 'A customer needs a human in live chat');
+    ab_mail_send($recipients, 'Live chat — customer needs a human', $html);
+}
+
+/**
+ * Notify the single agent a thread is assigned to about a new customer message.
+ * @param array<string,mixed> $agent
+ * @param array<string,mixed> $thread
+ * @param array<string,mixed> $customer
+ */
+function ab_mail_chat_agent_notify(array $agent, array $thread, array $customer, string $messageBody): void
+{
+    $email = (string) ($agent['email'] ?? '');
+    if ($email === '') {
+        return;
+    }
+    $html = ab_mail_render('chat_needs_agent', 'New message from your customer', [
+        'customerName' => (string) ($customer['name'] ?? 'Customer'),
+        'customerEmail' => (string) ($customer['email'] ?? ''),
+        'preview' => mb_substr(trim($messageBody), 0, 240),
+        'conversationUrl' => ab_mail_app_base() . '/support/app-chat-thread?id=' . (int) ($thread['id'] ?? 0),
+    ], 'New message in a conversation assigned to you');
+    ab_mail_send($email, 'Live chat — new message from ' . (string) ($customer['name'] ?? 'a customer'), $html);
+}
+
+/**
+ * A thread was just reassigned to this agent — sent immediately, no throttle.
+ * @param array<string,mixed> $agent
+ * @param array<string,mixed> $thread
+ * @param array<string,mixed> $customer
+ */
+function ab_mail_chat_transfer(array $agent, array $thread, array $customer): void
+{
+    $email = (string) ($agent['email'] ?? '');
+    if ($email === '') {
+        return;
+    }
+    $html = ab_mail_render('chat_transfer', 'A conversation was transferred to you', [
+        'agentName' => (string) ($agent['name'] ?? 'there'),
+        'customerName' => (string) ($customer['name'] ?? 'Customer'),
+        'customerEmail' => (string) ($customer['email'] ?? ''),
+        'conversationUrl' => ab_mail_app_base() . '/support/app-chat-thread?id=' . (int) ($thread['id'] ?? 0),
+    ], 'A conversation was transferred to you');
+    ab_mail_send($email, 'Live chat — conversation transferred to you', $html);
+}
+
+/**
+ * Customer got a reply from AI or an agent — sent on every admin reply.
+ * @param array<string,mixed> $customer
+ */
+function ab_mail_chat_reply(array $customer, string $messageBody): void
+{
+    $email = (string) ($customer['email'] ?? '');
+    if ($email === '') {
+        return;
+    }
+    $html = ab_mail_render('chat_reply', 'New reply from Armorbullet Support', [
+        'name' => (string) ($customer['name'] ?? 'there'),
+        'preview' => mb_substr(trim($messageBody), 0, 240),
+        'chatUrl' => ab_mail_account_url('chat'),
+    ], 'You have a new reply from Armorbullet Support');
+    ab_mail_send($email, 'New reply — Armorbullet Support', $html);
+}

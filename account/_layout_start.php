@@ -134,13 +134,13 @@ $initial = strtoupper(mb_substr($firstName, 0, 1));
 <body class="min-h-screen bg-[#F4F5F7] dark:bg-dark text-neutral-900 dark:text-neutral-100 font-sans antialiased theme-smooth">
     <div class="panel-backdrop" id="panel-backdrop" onclick="closePanelNav()"></div>
 
-    <div class="min-h-screen flex">
+    <div class="lg:flex">
         <!-- SIDEBAR -->
-        <aside id="panel-sidebar" class="panel-sidebar w-[15.5rem] shrink-0 bg-white dark:bg-dark-surface flex flex-col h-screen sticky top-0 z-50 lg:z-30 border-r border-transparent dark:border-dark-border theme-smooth">
-            <div class="h-[5.25rem] sm:h-[5.75rem] px-4 sm:px-5 flex items-center gap-2 shrink-0">
+        <aside id="panel-sidebar" class="panel-sidebar w-[15.5rem] shrink-0 bg-white dark:bg-dark-surface flex flex-col h-screen lg:sticky top-0 z-50 lg:z-30 border-r border-transparent dark:border-dark-border theme-smooth">
+            <div class="h-[4.75rem] sm:h-[5.25rem] px-4 sm:px-5 flex items-center gap-2 shrink-0">
                 <a href="../" class="flex items-center min-w-0 flex-1 hover:opacity-90">
-                    <img src="../logo/logo-wide.png" alt="Armorbullet"
-                        class="h-14 sm:h-16 w-auto max-w-full object-contain object-left">
+                    <img src="../logo/logo.png" alt="Armorbullet"
+                        class="h-11 sm:h-12 w-auto max-w-full object-contain object-left">
                 </a>
                 <button type="button" class="lg:hidden shrink-0 w-8 h-8 rounded-[5px] text-neutral-400 hover:bg-neutral-100 dark:hover:bg-white/5" onclick="closePanelNav()" aria-label="Close">✕</button>
             </div>
@@ -150,7 +150,7 @@ $initial = strtoupper(mb_substr($firstName, 0, 1));
                     $hasChildren = !empty($item['children']);
                     $open = ab_account_nav_open($ab_account_page, $item);
                     $topHref = $hasChildren ? ($item['children'][0]['href'] ?? '#') : ($item['href'] ?? '#');
-                    $navTopActive = !$hasChildren && ab_account_nav_active($ab_account_page, (string) $item['id']);
+                    $topActive = !$hasChildren && ab_account_nav_active($ab_account_page, (string) $item['id']);
                 ?>
                 <?php if ($hasChildren): ?>
                 <div class="nav-group mb-1 <?= $open ? 'is-open' : '' ?>" data-nav-group>
@@ -166,11 +166,11 @@ $initial = strtoupper(mb_substr($firstName, 0, 1));
                     </button>
                     <div class="nav-group-body ml-4 pl-3 border-l border-neutral-100 dark:border-dark-border">
                         <?php foreach ($item['children'] as $child):
-                            $navChildActive = ab_account_nav_active($ab_account_page, (string) $child['id']);
+                            $active = ab_account_nav_active($ab_account_page, (string) $child['id']);
                         ?>
                         <a href="<?= ab_h($child['href']) ?>"
                             class="block px-3 py-2 my-0.5 rounded-[5px] text-[13px] font-medium transition-colors
-                            <?= $navChildActive
+                            <?= $active
                                 ? 'bg-brand-500 text-white dark:bg-brand-100 dark:text-brand-950 shadow-soft'
                                 : 'text-neutral-500 dark:text-dark-muted hover:text-neutral-800 dark:hover:text-white hover:bg-neutral-50 dark:hover:bg-white/[0.04]' ?>">
                             <?= ab_h($child['label']) ?>
@@ -180,8 +180,9 @@ $initial = strtoupper(mb_substr($firstName, 0, 1));
                 </div>
                 <?php else: ?>
                 <a href="<?= ab_h($topHref) ?>"
+                    <?= $item['id'] === 'chat' ? 'data-chat-widget-link' : '' ?>
                     class="flex items-center gap-3 px-3.5 py-2.5 mb-1 rounded-[5px] text-[13px] font-semibold transition-all
-                    <?= $navTopActive
+                    <?= $topActive
                         ? 'bg-brand-500 text-white dark:bg-brand-100 dark:text-brand-950 shadow-soft'
                         : 'text-neutral-500 dark:text-dark-muted hover:bg-neutral-50 dark:hover:bg-white/[0.04] hover:text-neutral-800 dark:hover:text-neutral-200' ?>">
                     <span class="w-5 text-center text-[15px] opacity-90"><?= ab_h($item['icon'] ?? '•') ?></span>
@@ -204,8 +205,8 @@ $initial = strtoupper(mb_substr($firstName, 0, 1));
         </aside>
 
         <!-- MAIN -->
-        <div class="flex-1 flex flex-col min-w-0 min-h-screen">
-            <header class="h-[4.25rem] sticky top-0 z-20 bg-[#F4F5F7]/90 dark:bg-dark/90 backdrop-blur-md flex items-center gap-3 px-4 sm:px-6 lg:px-8 theme-smooth">
+        <div class="flex-1 flex flex-col min-w-0">
+            <header class="h-[4.25rem] sticky top-0 z-20 bg-[#F4F5F7]/90 dark:bg-dark/90 backdrop-blur-md flex items-center gap-3 px-4 sm:px-6 lg:px-8 border-b border-neutral-100 dark:border-dark-border theme-smooth">
                 <button type="button" class="lg:hidden w-10 h-10 rounded-[5px] bg-white dark:bg-dark-card shadow-card flex items-center justify-center shrink-0" onclick="openPanelNav()" aria-label="Open menu">
                     <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
                 </button>
@@ -287,7 +288,7 @@ $initial = strtoupper(mb_substr($firstName, 0, 1));
                         <div class="w-9 h-9 rounded-full bg-brand-500 text-white dark:bg-brand-100 dark:text-brand-950 flex items-center justify-center text-xs font-bold font-fancy ring-2 ring-white dark:ring-dark-surface shadow-soft">
                             <?= ab_h($initial) ?>
                         </div>
-                        <div class="hidden sm:block leading-tight min-w-0">
+                        <div class="hidden sm:block leading-tight min-w-0"> <!-- This was already correct, no change needed. -->
                             <p class="text-[13px] font-bold text-neutral-900 dark:text-white truncate max-w-[7.5rem]"><?= ab_h($firstName) ?></p>
                             <p class="text-[11px] text-neutral-400 dark:text-dark-muted truncate max-w-[7.5rem]">customer</p>
                         </div>

@@ -137,7 +137,6 @@ function ab_admin_nav(): array
                 ['id' => 'comm-announcements', 'label' => 'Announcements', 'href' => 'comm-announcements'],
                 ['id' => 'comm-campaigns', 'label' => 'Email campaigns', 'href' => 'comm-campaigns'],
                 ['id' => 'comm-notifications', 'label' => 'Notifications', 'href' => 'comm-notifications'],
-                ['id' => 'comm-chat', 'label' => 'Live chat', 'href' => 'comm-chat'],
             ],
         ],
         [
@@ -190,7 +189,6 @@ const AB_ADMIN_NAV_PERMISSIONS = [
     'comm-announcements' => 'communication.view',
     'comm-campaigns' => 'communication.view',
     'comm-notifications' => 'communication.view',
-    'comm-chat' => 'communication.view',
     'admins' => 'admins.view',
     'roles' => 'admins.view',
     'system-general' => 'system.view',
